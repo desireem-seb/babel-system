@@ -312,19 +312,28 @@ app.post('/api/generate-content', async (req, res) => {
   }
 
   try {
-    const { product, contentType, stage, audience, customPrompt } = req.body;
+    const { product, contentType, stage, audience, customPrompt, quarter = null } = req.body;
 
     if (!product || !contentType) {
       return res.status(400).json({ error: 'Product and content type are required' });
+    }
+    if (quarter !== null && (typeof quarter !== 'string' || !/^Q[1-4]-\d{4}$/.test(quarter))) {
+      return res.status(400).json({ error: 'Invalid campaign quarter' });
     }
 
     // Load framework for this product to give Claude context
     const frameworks = await fs.readJson(FRAMEWORKS_PATH);
     const framework = frameworks[product] || {};
-    const brief = framework.campaignBrief?.content || '';
+    const themes = framework.quarterlyThemes || {};
+    const theme = quarter && typeof themes[quarter] === 'string' ? themes[quarter].trim() : '';
+    let brief = framework.campaignBrief?.content || '';
+    // Structured themes supersede stale theme lines in the shared brief.
+    if (Object.values(themes).some(value => typeof value === 'string' && value.trim())) {
+      brief = brief.replace(/^[ \t]*quarter(?:ly)? theme[ \t]*:.*$/gim, '').trim();
+    }
     const pillars = (framework.pillars || []).map(p => `- ${p.name}: ${p.description}`).join('\n');
 
-    const systemPrompt = `You are an expert B2B marketing copywriter. Generate marketing content as a JSON object.
+    let systemPrompt = `You are an expert B2B marketing copywriter. Generate marketing content as a JSON object.
 Return ONLY valid JSON — no markdown fences, no explanation.
 
 Product: ${framework.name || product}
@@ -333,6 +342,8 @@ Tagline: ${framework.tagline || ''}
 Pillars:
 ${pillars}
 ${brief ? `\nCampaign brief excerpt:\n${brief.slice(0, 800)}` : ''}`;
+    if (quarter) systemPrompt += `\nCampaign quarter (internal only): ${quarter}`;
+    if (theme) systemPrompt += `\nQuarter theme: ${theme}\nPrioritize this theme over conflicting references in the brief.`;
 
     const userPrompt = buildContentPrompt(contentType, stage, audience, customPrompt);
 
@@ -350,13 +361,19 @@ ${brief ? `\nCampaign brief excerpt:\n${brief.slice(0, 800)}` : ''}`;
     const generatedContent = JSON.parse(jsonText);
 
     // Persist the new asset directly to campaigns.json
-    const assetName = customPrompt || generatedContent.title || generatedContent.subject || `${contentType} — ${stage}`;
+    const type = contentType.toUpperCase();
+    // Email prompts often contain instructions. Use the actual subject as the draft name.
+    const emailSubject = type === 'EMAIL' && typeof generatedContent.subject === 'string'
+      ? generatedContent.subject.trim().replace(/[\r\n]+/g, ' ') : '';
+    const assetName = emailSubject || customPrompt || generatedContent.title
+      || (type !== 'EMAIL' && generatedContent.subject) || `${contentType} — ${stage}`;
     const newAsset = {
       id: `asset-${Date.now()}`,
       name: assetName,
-      type: contentType.toUpperCase(),
+      type,
       stage: (stage || 'AWARENESS').toLowerCase(),
       personas: audience ? [audience] : [],
+      quarters: quarter ? [quarter] : [],
       status: 'draft',
       content: generatedContent,
       createdAt: new Date().toISOString()
@@ -368,6 +385,10 @@ ${brief ? `\nCampaign brief excerpt:\n${brief.slice(0, 800)}` : ''}`;
     }
     campaigns[product].assets = campaigns[product].assets || [];
     campaigns[product].assets.push(newAsset);
+    if (quarter) {
+      const active = campaigns[product].activeQuarters ||= [];
+      if (!active.includes(quarter)) active.push(quarter);
+    }
     campaigns[product].lastUpdated = new Date().toISOString();
     await fs.writeJson(CAMPAIGNS_PATH, campaigns, { spaces: 2 });
 

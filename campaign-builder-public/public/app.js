@@ -411,6 +411,8 @@ function goHome() {
 
 async function loadProduct(productId) {
   currentProduct = productId;
+  currentQuarter = null;
+  calendarQuarterOffset = 0;
 
   try {
     // Load framework
@@ -626,7 +628,7 @@ function createAssetCard(asset) {
         <button class="asset-edit-btn" title="Edit asset">✏️</button>
       </div>
     </div>
-    <div class="asset-name">${asset.name}</div>
+    <div class="asset-name">${previewText(asset.name)}</div>
     ${asset.description ? `<div class="asset-description">${asset.description}</div>` : ''}
     ${asset.url ? `<a class="asset-url-link" href="${asset.url}" target="_blank" rel="noopener" title="${asset.url}">🔗 View asset</a>` : ''}
     <div class="asset-tags">
@@ -1562,6 +1564,9 @@ function showAssetSuggestions() {
 }
 
 async function generateSuggestedAssets() {
+  const product = currentProduct;
+  const campaign = currentCampaign;
+  const quarter = currentQuarter;
   const checked = Array.from(document.querySelectorAll('input[name="suggestion"]:checked')).map(cb => parseInt(cb.value));
   if (checked.length === 0) { showToast('Select at least one asset to generate.', 3000); return; }
 
@@ -1586,7 +1591,7 @@ async function generateSuggestedAssets() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          product: currentProduct,
+          product, quarter,
           contentType: s.type,
           stage: s.stage.toUpperCase(),
           audience: 'Enterprise Leaders',
@@ -1595,14 +1600,8 @@ async function generateSuggestedAssets() {
       });
       const result = await response.json();
       if (result.success) {
-        // Add quarter assignment to generated asset
-        const assetWithQuarter = {
-          ...result.asset,
-          pillar: s.pillar || null,
-          quarters: currentQuarter ? [currentQuarter] : []
-        };
-        if (!currentCampaign.assets) currentCampaign.assets = [];
-        currentCampaign.assets.push(assetWithQuarter);
+        campaign.assets ||= [];
+        campaign.assets.push({ ...result.asset, pillar: s.pillar || null });
         created++;
       }
     } catch (err) {
@@ -1668,7 +1667,7 @@ function openDuplicateQuarterModal(sourceQ, targetQ) {
             <input type="checkbox" name="duplicateAsset" value="${a.id}" checked>
             <span class="asset-icon">${getAssetIcon(a.type)}</span>
             <div>
-              <div class="duplicate-asset-name">${a.name}</div>
+              <div class="duplicate-asset-name">${previewText(a.name)}</div>
               <div class="duplicate-asset-meta">${a.type} · ${a.stage}</div>
             </div>
           </label>
@@ -1838,6 +1837,7 @@ async function generateNewContent() {
     return;
   }
 
+  const campaign = currentCampaign;
   const contentType = document.getElementById('genContentType').value;
   const stage = document.getElementById('genStage').value;
   const audience = document.getElementById('genAudience').value;
@@ -1857,11 +1857,12 @@ async function generateNewContent() {
     const response = await fetch('/api/generate-content', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product: currentProduct, contentType, stage, audience, customPrompt })
+      body: JSON.stringify({ product: currentProduct, quarter: currentQuarter, contentType, stage, audience, customPrompt })
     });
 
     const result = await response.json();
 
+    if (campaign !== currentCampaign) return;
     if (result.error === 'API key not configured') {
       showApiKeyBanner();
       return;
@@ -1881,6 +1882,7 @@ async function generateNewContent() {
       document.getElementById('genAudience').selectedIndex = 0;
     }
 
+    renderAssetRepository();
     renderContentGenerator();
     showToast('✅ Content generated and saved to Asset Repository');
   } catch (error) {
@@ -1993,7 +1995,7 @@ function createContentPreview(asset) {
       <span class="content-preview-type">${asset.type}</span>
       <span class="content-preview-status">${statusIcon}</span>
     </div>
-    <h4 class="content-preview-title">${asset.name}</h4>
+    <h4 class="content-preview-title">${previewText(asset.name)}</h4>
     ${contentSnippet}
     <div class="content-preview-actions">
       ${hasContent ? '<button class="btn-preview" data-asset-id="' + asset.id + '">👁️ View Full Content</button>' : '<button class="btn-generate" data-asset-id="' + asset.id + '">✨ Generate Content</button>'}
@@ -2286,7 +2288,7 @@ function renderCampaignFlow() {
           <div class="flow-asset-card" data-asset-id="${asset.id}" style="position: relative;">
             <button class="flow-asset-edit-btn" onclick="event.stopPropagation(); openAssetModal(currentCampaign.assets.find(a => a.id === '${asset.id}'))" style="position: absolute; top: 0.5rem; right: 0.5rem; background: var(--primary); color: white; border: none; border-radius: 4px; padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer; opacity: 0.8; transition: opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.8'" title="Edit asset">✏️</button>
             <div class="flow-asset-type">${asset.type}</div>
-            <div class="flow-asset-name">${asset.name}</div>
+            <div class="flow-asset-name">${previewText(asset.name)}</div>
             ${asset.next_touchpoints ? `
               <div class="flow-asset-next">
                 <span class="flow-arrow">↓</span>
@@ -2451,9 +2453,9 @@ function renderMonthCalendar(container, assets) {
         <div class="calendar-day-number">${day}</div>
         <div class="calendar-day-assets">
           ${dayAssets.map(asset => `
-            <div class="calendar-asset" data-asset-id="${asset.id}" title="${asset.name}">
+            <div class="calendar-asset" data-asset-id="${asset.id}" title="${previewText(asset.name)}">
               <span class="calendar-asset-type">${getAssetIcon(asset.type)}</span>
-              <span class="calendar-asset-name">${asset.name.length > 22 ? asset.name.substring(0, 22) + '…' : asset.name}</span>
+              <span class="calendar-asset-name">${previewText(asset.name.length > 22 ? asset.name.substring(0, 22) + '…' : asset.name)}</span>
             </div>
           `).join('')}
         </div>
@@ -2540,8 +2542,8 @@ function renderQuarterCalendar(container, assets) {
     const cells = weeks.map((w, wi) => {
       const cellAssets = grid[stage][wi];
       const chips = cellAssets.map(a => `
-        <div class="qw-asset-chip ${stage}" data-asset-id="${a.id}" title="${a.name}">
-          ${getAssetIcon(a.type)} <span>${a.name.length > 16 ? a.name.substring(0, 16) + '…' : a.name}</span>
+        <div class="qw-asset-chip ${stage}" data-asset-id="${a.id}" title="${previewText(a.name)}">
+          ${getAssetIcon(a.type)} <span>${previewText(a.name.length > 16 ? a.name.substring(0, 16) + '…' : a.name)}</span>
         </div>
       `).join('');
       return `<div class="qw-cell">${chips}</div>`;
@@ -2891,7 +2893,7 @@ function generateAssetTimelineSlides(assets, productName) {
           <div class="timeline-item">
             <div class="timeline-date">${formatDate(asset.launchDate || asset.createdAt)}</div>
             <div class="timeline-details">
-              <div class="timeline-asset">${asset.name}</div>
+              <div class="timeline-asset">${previewText(asset.name)}</div>
               <div class="timeline-type">${asset.type} • ${asset.stage}</div>
             </div>
           </div>
@@ -2920,7 +2922,7 @@ function generateAssetDetailSlides(assets, productName) {
         ${chunk.map(asset => `
           <div class="asset-card">
             <div class="asset-type">${getAssetIcon(asset.type)} ${asset.type}</div>
-            <div class="asset-name">${asset.name}</div>
+            <div class="asset-name">${previewText(asset.name)}</div>
             <div class="asset-date">Launch: ${formatDate(asset.launchDate || asset.createdAt)}</div>
           </div>
         `).join('')}
@@ -2971,6 +2973,26 @@ function downloadCalendar() {
 }
 
 // Simple modal approach that works everywhere
+function previewText(value) {
+  const el = document.createElement('span');
+  el.textContent = value ?? '';
+  return el.innerHTML.replace(/"/g, '&quot;');
+}
+
+function emailBodyText(content) {
+  const body = content.body_html || content.body || '';
+  if (!content.body_html && !/<(?:p|br|div)\b/i.test(body)) return body;
+
+  // Keep paragraph breaks without mounting generated HTML in the page.
+  const template = document.createElement('template');
+  template.innerHTML = body;
+  const fragment = template.content;
+  fragment.querySelectorAll('script, style, noscript').forEach(node => node.remove());
+  fragment.querySelectorAll('br').forEach(node => node.replaceWith('\n'));
+  fragment.querySelectorAll('p, div, li').forEach(node => node.after(node.tagName === 'P' ? '\n\n' : '\n'));
+  return fragment.textContent.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function showFullContent(asset) {
   console.log('showFullContent called for:', asset.name);
   console.log('Asset has content:', !!asset.content);
@@ -3043,6 +3065,7 @@ function showFullContent(asset) {
 
   if (asset.content) {
     const content = asset.content;
+    const isEmail = asset.type === 'EMAIL' || (content.subject && (content.body_html || content.body) && !content.introduction);
 
     // Whitepaper/Guide content with FULL sections
     if (content.sections && content.sections.length > 0) {
@@ -3086,7 +3109,7 @@ function showFullContent(asset) {
     }
 
     // Blog post content with FULL body
-    if (content.introduction || content.body) {
+    if (!isEmail && (content.introduction || content.body)) {
       contentHtml += '<div class="preview-section blog-content">';
 
       if (content.title) {
@@ -3123,8 +3146,10 @@ function showFullContent(asset) {
       contentHtml += '</div>';
     }
 
-    // Email, webinar, case study content
-    if (content.subject && !content.introduction) {
+    // Generated and legacy emails use different field names.
+    if (isEmail) {
+      const preview = content.preview_text || content.preview;
+      const cta = content.cta_text || content.cta?.primary || content.cta;
       contentHtml += `
         <div class="email-content-wrapper">
           <div class="email-content-card">
@@ -3132,22 +3157,22 @@ function showFullContent(asset) {
             <div class="email-content-body">
               <div class="email-field">
                 <span class="email-label">Subject:</span>
-                <span class="email-value">${content.subject}</span>
+                <span class="email-value">${previewText(content.subject)}</span>
               </div>
-              ${content.preview ? `
+              ${preview ? `
                 <div class="email-field">
                   <span class="email-label">Preview Text:</span>
-                  <span class="email-value">${content.preview}</span>
+                  <span class="email-value">${previewText(preview)}</span>
                 </div>
               ` : ''}
               <div class="email-field email-body-field">
                 <span class="email-label">Body:</span>
-                <div class="email-body-content">${content.body}</div>
+                <div class="email-body-content">${previewText(emailBodyText(content))}</div>
               </div>
-              ${content.cta ? `
+              ${cta ? `
                 <div class="email-field">
                   <span class="email-label">CTA:</span>
-                  <span class="email-value email-cta">${content.cta}</span>
+                  <span class="email-value email-cta">${previewText(cta)}</span>
                 </div>
               ` : ''}
             </div>
@@ -3159,7 +3184,7 @@ function showFullContent(asset) {
 
   contentHtml += `
     <div class="preview-actions">
-      <button class="btn btn-primary" onclick="navigator.clipboard.writeText(document.querySelector('.content-modal-body').innerText); showToast('📋 Content copied to clipboard')">📋 Copy Content</button>
+      <button class="btn btn-primary copy-content">📋 Copy Content</button>
       <button class="btn btn-secondary" onclick="document.querySelector('.content-modal-overlay').remove()">Close</button>
     </div>
   `;
@@ -3167,7 +3192,7 @@ function showFullContent(asset) {
   modalOverlay.innerHTML = `
     <div class="content-modal">
       <div class="content-modal-header">
-        <h2>${asset.name}</h2>
+        <h2>${previewText(asset.name)}</h2>
         <button class="modal-close-btn" onclick="this.closest('.content-modal-overlay').remove()">&times;</button>
       </div>
       <div class="content-modal-body">
@@ -3177,6 +3202,18 @@ function showFullContent(asset) {
   `;
 
   document.body.appendChild(modalOverlay);
+  modalOverlay.querySelector('.copy-content').addEventListener('click', async () => {
+    const fields = modalOverlay.querySelectorAll('.email-value, .email-body-content');
+    const text = fields.length
+      ? Array.from(fields, field => field.innerText).join('\n\n')
+      : modalOverlay.querySelector('.content-modal-body').innerText;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('📋 Content copied to clipboard');
+    } catch {
+      showToast('Could not access the clipboard. Select the text to copy it.');
+    }
+  });
   
   // Close on overlay click
   modalOverlay.addEventListener('click', (e) => {
