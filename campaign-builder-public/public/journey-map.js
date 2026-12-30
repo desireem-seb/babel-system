@@ -101,9 +101,11 @@ class JourneyMap {
         <button class="node-delete" onclick="journeyMap.deleteNode('${nodeId}')">×</button>
       </div>
       <div class="node-type">${asset.type}</div>
-      <div class="node-name">${asset.name}</div>
+      <div class="node-name"></div>
       <div style="margin-top: 0.5rem; font-size: 1rem;">${statusIcons[asset.status]}</div>
     `;
+
+    nodeEl.querySelector('.node-name').textContent = asset.name;
 
     // Node click for connect mode
     nodeEl.addEventListener('click', (e) => {

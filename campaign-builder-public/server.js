@@ -361,11 +361,16 @@ ${brief ? `\nCampaign brief excerpt:\n${brief.slice(0, 800)}` : ''}`;
     const generatedContent = JSON.parse(jsonText);
 
     // Persist the new asset directly to campaigns.json
-    const assetName = customPrompt || generatedContent.title || generatedContent.subject || `${contentType} — ${stage}`;
+    const type = contentType.toUpperCase();
+    // Email prompts often contain instructions. Use the actual subject as the draft name.
+    const emailSubject = type === 'EMAIL' && typeof generatedContent.subject === 'string'
+      ? generatedContent.subject.trim().replace(/[\r\n]+/g, ' ') : '';
+    const assetName = emailSubject || customPrompt || generatedContent.title
+      || (type !== 'EMAIL' && generatedContent.subject) || `${contentType} — ${stage}`;
     const newAsset = {
       id: `asset-${Date.now()}`,
       name: assetName,
-      type: contentType.toUpperCase(),
+      type,
       stage: (stage || 'AWARENESS').toLowerCase(),
       personas: audience ? [audience] : [],
       quarters: quarter ? [quarter] : [],

@@ -628,7 +628,7 @@ function createAssetCard(asset) {
         <button class="asset-edit-btn" title="Edit asset">✏️</button>
       </div>
     </div>
-    <div class="asset-name">${asset.name}</div>
+    <div class="asset-name">${previewText(asset.name)}</div>
     ${asset.description ? `<div class="asset-description">${asset.description}</div>` : ''}
     ${asset.url ? `<a class="asset-url-link" href="${asset.url}" target="_blank" rel="noopener" title="${asset.url}">🔗 View asset</a>` : ''}
     <div class="asset-tags">
@@ -1667,7 +1667,7 @@ function openDuplicateQuarterModal(sourceQ, targetQ) {
             <input type="checkbox" name="duplicateAsset" value="${a.id}" checked>
             <span class="asset-icon">${getAssetIcon(a.type)}</span>
             <div>
-              <div class="duplicate-asset-name">${a.name}</div>
+              <div class="duplicate-asset-name">${previewText(a.name)}</div>
               <div class="duplicate-asset-meta">${a.type} · ${a.stage}</div>
             </div>
           </label>
@@ -2288,7 +2288,7 @@ function renderCampaignFlow() {
           <div class="flow-asset-card" data-asset-id="${asset.id}" style="position: relative;">
             <button class="flow-asset-edit-btn" onclick="event.stopPropagation(); openAssetModal(currentCampaign.assets.find(a => a.id === '${asset.id}'))" style="position: absolute; top: 0.5rem; right: 0.5rem; background: var(--primary); color: white; border: none; border-radius: 4px; padding: 0.25rem 0.5rem; font-size: 0.75rem; cursor: pointer; opacity: 0.8; transition: opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.8'" title="Edit asset">✏️</button>
             <div class="flow-asset-type">${asset.type}</div>
-            <div class="flow-asset-name">${asset.name}</div>
+            <div class="flow-asset-name">${previewText(asset.name)}</div>
             ${asset.next_touchpoints ? `
               <div class="flow-asset-next">
                 <span class="flow-arrow">↓</span>
@@ -2453,9 +2453,9 @@ function renderMonthCalendar(container, assets) {
         <div class="calendar-day-number">${day}</div>
         <div class="calendar-day-assets">
           ${dayAssets.map(asset => `
-            <div class="calendar-asset" data-asset-id="${asset.id}" title="${asset.name}">
+            <div class="calendar-asset" data-asset-id="${asset.id}" title="${previewText(asset.name)}">
               <span class="calendar-asset-type">${getAssetIcon(asset.type)}</span>
-              <span class="calendar-asset-name">${asset.name.length > 22 ? asset.name.substring(0, 22) + '…' : asset.name}</span>
+              <span class="calendar-asset-name">${previewText(asset.name.length > 22 ? asset.name.substring(0, 22) + '…' : asset.name)}</span>
             </div>
           `).join('')}
         </div>
@@ -2542,8 +2542,8 @@ function renderQuarterCalendar(container, assets) {
     const cells = weeks.map((w, wi) => {
       const cellAssets = grid[stage][wi];
       const chips = cellAssets.map(a => `
-        <div class="qw-asset-chip ${stage}" data-asset-id="${a.id}" title="${a.name}">
-          ${getAssetIcon(a.type)} <span>${a.name.length > 16 ? a.name.substring(0, 16) + '…' : a.name}</span>
+        <div class="qw-asset-chip ${stage}" data-asset-id="${a.id}" title="${previewText(a.name)}">
+          ${getAssetIcon(a.type)} <span>${previewText(a.name.length > 16 ? a.name.substring(0, 16) + '…' : a.name)}</span>
         </div>
       `).join('');
       return `<div class="qw-cell">${chips}</div>`;
@@ -2893,7 +2893,7 @@ function generateAssetTimelineSlides(assets, productName) {
           <div class="timeline-item">
             <div class="timeline-date">${formatDate(asset.launchDate || asset.createdAt)}</div>
             <div class="timeline-details">
-              <div class="timeline-asset">${asset.name}</div>
+              <div class="timeline-asset">${previewText(asset.name)}</div>
               <div class="timeline-type">${asset.type} • ${asset.stage}</div>
             </div>
           </div>
@@ -2922,7 +2922,7 @@ function generateAssetDetailSlides(assets, productName) {
         ${chunk.map(asset => `
           <div class="asset-card">
             <div class="asset-type">${getAssetIcon(asset.type)} ${asset.type}</div>
-            <div class="asset-name">${asset.name}</div>
+            <div class="asset-name">${previewText(asset.name)}</div>
             <div class="asset-date">Launch: ${formatDate(asset.launchDate || asset.createdAt)}</div>
           </div>
         `).join('')}
@@ -2976,7 +2976,7 @@ function downloadCalendar() {
 function previewText(value) {
   const el = document.createElement('span');
   el.textContent = value ?? '';
-  return el.innerHTML;
+  return el.innerHTML.replace(/"/g, '&quot;');
 }
 
 function emailBodyText(content) {

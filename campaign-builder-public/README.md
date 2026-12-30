@@ -84,7 +84,7 @@ Add, remove, and rename touchpoints to match your buyer journey.
 ### Content Generator
 Generate AI-powered campaign copy for 11 content types, grounded in your framework and brief.
 
-Select a quarter before generating to use its theme and save new drafts under that quarter. Open **View Full Content** to review and copy an email.
+Select a quarter before generating to use its theme and save new drafts under that quarter. Email drafts use their subject line as the name when available. Open **View Full Content** to review and copy an email.
 
 ![Content Generator](docs/images/08-content-generator.png)
 
